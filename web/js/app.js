@@ -1475,42 +1475,53 @@ function fillTocSelect(bookCode, selectId) {
 }
 
 /**
- * @param {string} prefix 如 char-start → #prefix-book #prefix-toc
+ * 将课下拉设为当前选项的第一项或最后一项。
+ * @param {string} selectId
+ * @param {"first" | "last"} edge
  */
-function bindBookTocPair(prefix) {
+function selectTocEdge(selectId, edge) {
+  const el = document.getElementById(selectId);
+  if (!el?.options.length) return;
+  el.selectedIndex = edge === "last" ? el.options.length - 1 : 0;
+}
+
+/**
+ * @param {string} prefix 如 char-start → #prefix-book #prefix-toc
+ * @param {"first" | "last"} [tocEdge] 用户改册后，课落到该册的这一端；缺省沿用 fillTocSelect（能保留则保留，否则第一课）
+ */
+function bindBookTocPair(prefix, tocEdge) {
   const bookSel = document.getElementById(`${prefix}-book`);
   const tocSel = document.getElementById(`${prefix}-toc`);
   if (!bookSel || !tocSel) return;
-  const sync = () => fillTocSelect(bookSel.value, `${prefix}-toc`);
+  const sync = () => {
+    fillTocSelect(bookSel.value, `${prefix}-toc`);
+    if (tocEdge) selectTocEdge(`${prefix}-toc`, tocEdge);
+  };
   bookSel.addEventListener("change", sync);
   sync();
 }
 
+/**
+ * 切换教材套后，文本检查与组词的范围覆盖整套：
+ * 起点册、起点课为第一册第一课；终点册、终点课为最后一册最后一课。
+ */
 function defaultLessonEndpoints() {
-  const d = data();
-  const first = d.books?.[0]?.code;
-  if (!first) return;
-  const items = d.tocByBook?.[first] || [];
-  const lastId = items.length ? items[items.length - 1].id : "";
+  const books = data().books || [];
+  const first = books[0]?.code;
+  const last = books[books.length - 1]?.code;
+  if (!first || !last) return;
 
-  const bookIds = ["char-start-book", "char-end-book", "word-start-book", "word-end-book"];
-  for (const bid of bookIds) {
-    const bs = document.getElementById(bid);
-    if (bs) bs.value = first;
-  }
-  const tocPairs = [
-    ["char-start-book", "char-start-toc"],
-    ["char-end-book", "char-end-toc"],
-    ["word-start-book", "word-start-toc"],
-    ["word-end-book", "word-end-toc"],
+  const pairs = [
+    ["char-start-book", "char-start-toc", first, "first"],
+    ["word-start-book", "word-start-toc", first, "first"],
+    ["char-end-book", "char-end-toc", last, "last"],
+    ["word-end-book", "word-end-toc", last, "last"],
   ];
-  for (const [bid, tid] of tocPairs) {
-    fillTocSelect(document.getElementById(bid)?.value || first, tid);
-  }
-  const endTocs = ["char-end-toc", "word-end-toc"];
-  for (const id of endTocs) {
-    const el = document.getElementById(id);
-    if (el && lastId) el.value = lastId;
+  for (const [bid, tid, bookCode, edge] of pairs) {
+    const bs = document.getElementById(bid);
+    if (bs) bs.value = bookCode;
+    fillTocSelect(bookCode, tid);
+    selectTocEdge(tid, edge);
   }
 }
 
@@ -1695,9 +1706,9 @@ function init() {
     applyActiveSet();
   });
   bindBookTocPair("char-start");
-  bindBookTocPair("char-end");
+  bindBookTocPair("char-end", "last");
   bindBookTocPair("word-start");
-  bindBookTocPair("word-end");
+  bindBookTocPair("word-end", "last");
   bindPrintLessonControls();
   applyActiveSet();
 
